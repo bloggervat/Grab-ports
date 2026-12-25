@@ -1,42 +1,62 @@
 # grab.
 
-Unofficial app wrappers for the original Grab web app.
+Неофициальные приложения-обёртки для веб-сервиса [Grab](https://grabdot.app/?app=1). Открывайте Grab как отдельное приложение на Windows, Android или iOS.
 
-**Website:** https://grabdot.app/?app=1
+## Контакты
 
-## Downloads
+- **Сайт разработчика:** https://bloggervat.fun
+- **Telegram:** https://t.me/bedrockarzrp
 
-The latest builds for Android, iOS, and Windows are published together on the GitHub Releases page:
+---
 
-https://github.com/bloggervat/Grab-ports/releases/latest
+## Скачать
 
-Each release contains four files:
+**[Скачать последнюю версию](https://github.com/bloggervat/Grab-ports/releases/latest)**
 
-- **Android APK** — install on Android.
-- **iOS IPA** — unsigned; install using AltStore or another signing method.
-- **Windows Setup EXE** — normal installation with Start Menu and desktop shortcuts.
-- **Windows Portable EXE** — run without installation.
+В каждом релизе собраны версии для всех поддерживаемых платформ:
 
-## Platforms
+| Платформа | Файл | Описание |
+| --- | --- | --- |
+| Android | APK | Установка на Android-устройства |
+| iOS | IPA | Не подписан; перед установкой требуется подпись |
+| Windows | Installer EXE | Обычная установка приложения |
+| Windows | Portable EXE | Запуск без установки |
 
-- iOS: SwiftUI + WKWebView wrapper.
-- Android: native Kotlin + Android WebView wrapper.
-- Windows: Electron desktop wrapper.
+## Возможности
 
-All versions load the original website rather than reimplementing its service.
+- Запуск Grab в отдельном окне приложения.
+- Поддержка Windows, Android и iOS.
+- Единый интерфейс веб-сервиса Grab на разных платформах.
+- **Windows:** интеграция с Discord Rich Presence. При наличии доступных метаданных плеера может отображаться информация о текущем треке и прогрессе воспроизведения.
 
-## Version and release workflow
+> Важно: grab. загружает оригинальный сайт Grab внутри WebView или Electron. Это не самостоятельная переработка и не нативная реализация самого сервиса. Доступность функций зависит от сайта и используемой платформы.
 
-The project uses a unified version number across all platforms. Updating app metadata and pushing to `main` starts the release workflow, which builds all four files and publishes them in one GitHub Release.
+## Технологии
 
-The regular platform workflows can also be started manually from the **Actions** tab.
+- **iOS:** SwiftUI и WKWebView.
+- **Android:** Kotlin и Android WebView.
+- **Windows:** Electron.
 
-## Important notes
+## Сборки и релизы
 
-- The iOS IPA is unsigned and is not App Store-ready. It must be signed before installation.
-- The Android APK is a debug build intended for direct installation/testing, not Google Play publication.
-- Windows executables are not code-signed. Windows SmartScreen may show a warning.
-- This is an unofficial third-party wrapper and is not affiliated with or endorsed by the operator of grabdot.app. Obtain permission before public distribution and use of Grab branding.
-- The wrappers load the public website; they do not bypass network restrictions or fix server-side performance problems.
-- Background audio and lock-screen controls depend on website player and platform behavior and must be tested on real devices.
-- No signing certificates, Apple ID credentials, or private keys belong in this repository.
+Проект использует единую версию для всех платформ. Сборки публикуются через GitHub Actions, а готовые файлы размещаются вместе на странице релиза.
+
+История сборок и исходные файлы доступны во вкладках [Releases](https://github.com/bloggervat/Grab-ports/releases) и [Actions](https://github.com/bloggervat/Grab-ports/actions).
+
+## Важная информация
+
+- **iOS:** IPA-файл не подписан и не предназначен для прямой установки. Для установки потребуется AltStore или другой способ подписи.
+- **Android:** APK предназначен для ручной установки и тестирования, а не для публикации в Google Play.
+- **Windows:** EXE-файлы не имеют цифровой подписи. Windows SmartScreen может показать предупреждение.
+- Проект является неофициальной сторонней оболочкой и не связан с владельцами Grab.
+- Приложения загружают публичную веб-версию сервиса и не обходят сетевые ограничения или серверные проблемы.
+- Работа фонового воспроизведения и управления с экрана блокировки зависит от реализации сайта и особенностей платформы.
+- Не размещайте в репозитории приватные ключи, сертификаты подписи и учётные данные.
+
+## Ссылки
+
+- [Открыть Grab](https://grabdot.app/?app=1)
+- [Скачать последнюю версию](https://github.com/bloggervat/Grab-ports/releases/latest)
+- [Исходный код](https://github.com/bloggervat/Grab-ports)
+- [Связаться с разработчиком](https://bloggervat.fun)
+- [Telegram](https://t.me/bedrockarzrp)

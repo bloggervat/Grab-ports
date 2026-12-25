@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import UIKit
 import MediaPlayer
+import AVFAudio
 
 struct ContentView: View {
     @AppStorage("didShowCreatorWelcome") private var didShowCreatorWelcome = false
@@ -12,7 +13,6 @@ struct ContentView: View {
     @State private var mediaTitle = "Grab"
     @State private var reloadID = UUID()
     @AppStorage("grabSnowEnabled") private var snowEnabled = true
-    @AppStorage("grabDancerEnabled") private var dancerEnabled = true
     @State private var showSettings = false
 
     var body: some View {
@@ -33,16 +33,6 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            }
-
-            if isMediaPlaying && dancerEnabled {
-                DancingBuddy()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 18)
-                    .padding(.bottom, 34)
-                    .allowsHitTesting(false)
-                    .transition(.scale.combined(with: .opacity))
-                    .zIndex(5)
             }
 
             if isLoading {
@@ -105,7 +95,6 @@ struct ContentView: View {
             }
         }
         .background(Color.black)
-        .animation(.spring(response: 0.38, dampingFraction: 0.78), value: isMediaPlaying)
         .onAppear {
             if !didShowCreatorWelcome { showCreatorWelcome = true }
         }
@@ -162,13 +151,6 @@ struct ContentView: View {
 
                 Rectangle().fill(.white.opacity(0.1)).frame(height: 1).padding(.vertical, 16)
 
-                settingRow(
-                    title: "Танцующий человечек",
-                    subtitle: "Показывать анимацию во время музыки",
-                    icon: "figure.dance",
-                    isOn: $dancerEnabled
-                )
-
                 Spacer(minLength: 20)
 
                 Text("GRAB • НАСТРОЙКИ")
@@ -216,6 +198,15 @@ struct ContentView: View {
         if let icon = UIImage(named: "AppIcon") {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
         }
+        if playing {
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.allowBluetooth, .allowAirPlay])
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {
+                print("Grab audio session error: \\(error)")
+            }
+        }
+
         center.nowPlayingInfo = info
         center.playbackState = playing ? .playing : .paused
 
@@ -263,38 +254,8 @@ struct ContentView: View {
     }
 }
 
-private struct DancingBuddy: View {
-    @State private var dance = false
-    var body: some View {
-        VStack(spacing: 2) {
-            Text("🕺")
-                .font(.system(size: 48))
-                .rotationEffect(.degrees(dance ? 16 : -16))
-                .offset(y: dance ? -7 : 2)
-            Text("NOW PLAYING")
-                .font(.system(size: 8, weight: .black, design: .rounded))
-                .tracking(1.2)
-                .foregroundStyle(.white.opacity(0.9))
-        }
-        .padding(9)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.18), lineWidth: 1))
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.32).repeatForever(autoreverses: true)) { dance = true }
-        }
-    }
-}
-
 private struct SnowfallView: View {
-    private let flakes: [SnowFlake] = (0..<42).map { index in
-        SnowFlake(
-            x: CGFloat((index * 37 + 13) % 100) / 100,
-            y: CGFloat((index * 61 + 7) % 100) / 100,
-            size: CGFloat((index % 4) + 2),
-            speed: Double((index % 5) + 3),
-            drift: CGFloat((index % 7) - 3) * 2
-        )
-    }
+    private let flakes = SnowFlake.makeFlakes()
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
@@ -322,6 +283,19 @@ private struct SnowFlake {
     let size: CGFloat
     let speed: Double
     let drift: CGFloat
+
+    static func makeFlakes() -> [SnowFlake] {
+        var result: [SnowFlake] = []
+        for index in 0..<42 {
+            let x = CGFloat((index * 37 + 13) % 100) / 100
+            let y = CGFloat((index * 61 + 7) % 100) / 100
+            let size = CGFloat((index % 4) + 2)
+            let speed = Double((index % 5) + 3)
+            let drift = CGFloat((index % 7) - 3) * 2
+            result.append(SnowFlake(x: x, y: y, size: size, speed: speed, drift: drift))
+        }
+        return result
+    }
 }
 
 private struct GrabWebView: UIViewRepresentable {

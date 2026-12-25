@@ -2,30 +2,35 @@ package com.bloggervat.grab
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.CheckBox
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.sin
@@ -33,25 +38,57 @@ import kotlin.math.sin
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
-    private lateinit var errorPanel: LinearLayout
+    private lateinit var loadingCard: LinearLayout
+    private lateinit var retryOverlay: FrameLayout
     private lateinit var snowView: SnowfallView
+
+    private var settingsOverlay: FrameLayout? = null
+    private var creatorOverlay: FrameLayout? = null
 
     private val preferences by lazy { getSharedPreferences("grab_preferences", MODE_PRIVATE) }
 
     companion object {
         private const val HOME_URL = "https://grabdot.app/?app=1"
         private const val CREATOR_URL = "https://t.me/bedrockarzrp"
+
+        private const val BACKGROUND = 0xFF090810.toInt()
+        private const val SURFACE = 0xFF171326.toInt()
+        private const val SURFACE_LIGHT = 0xFF211A35.toInt()
+        private const val PURPLE = 0xFFAA7BFF.toInt()
+        private const val TEXT_MUTED = 0xFFAAA3BB.toInt()
+        private const val BORDER = 0x35FFFFFF
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = Color.rgb(8, 7, 13)
+        window.statusBarColor = BACKGROUND
         window.navigationBarColor = Color.BLACK
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
 
         root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(BACKGROUND)
+            clipChildren = false
+            clipToPadding = false
+            setOnApplyWindowInsetsListener { view, insets ->
+                val safeInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.graphics.Insets.of(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        insets.systemWindowInsetBottom
+                    )
+                }
+                view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
+                insets
+            }
         }
 
         webView = createWebView()
@@ -63,17 +100,10 @@ class MainActivity : Activity() {
             )
         )
 
-        errorPanel = createErrorPanel()
-        root.addView(
-            errorPanel,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
         snowView = SnowfallView(this).apply {
             visibility = if (preferences.getBoolean("grabSnowEnabled", true)) View.VISIBLE else View.GONE
+            isClickable = false
+            isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         root.addView(
@@ -84,38 +114,22 @@ class MainActivity : Activity() {
             )
         )
 
-        progress = ProgressBar(this).apply {
-            isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        }
+        loadingCard = createLoadingCard()
+        root.addView(loadingCard, centeredCardParams())
+
+        retryOverlay = createRetryOverlay()
         root.addView(
-            progress,
-            FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
+            retryOverlay,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
 
-        val settingsButton = TextView(this).apply {
-            text = "⚙"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xB3221B35.toInt())
-                setStroke(dp(1), 0x55FFFFFF)
-            }
-            elevation = dp(6).toFloat()
-            contentDescription = "Настройки Grab"
-            setOnClickListener { showSettings() }
-        }
-        root.addView(
-            settingsButton,
-            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(12)
-                rightMargin = dp(14)
-            }
-        )
-
+        root.addView(createSettingsButton())
         setContentView(root)
+        root.requestApplyInsets()
+
         webView.loadUrl(HOME_URL)
 
         if (!preferences.getBoolean("didShowCreatorWelcomeV2", false)) {
@@ -123,10 +137,47 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun centeredCardParams(): FrameLayout.LayoutParams =
+        FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ).apply {
+            leftMargin = dp(34)
+            rightMargin = dp(34)
+        }
+
+    private fun createSettingsButton(): View {
+        val button = ImageView(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Настройки Grab"
+            background = ripple(
+                circleDrawable(0xB8201A32.toInt(), BORDER),
+                0x40FFFFFF
+            )
+            elevation = dp(8).toFloat()
+            setOnClickListener { showSettings() }
+        }
+        return FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).let { params ->
+            params.topMargin = dp(10)
+            params.marginEnd = dp(14)
+            FrameLayout(this).apply {
+                addView(button, FrameLayout.LayoutParams(dp(48), dp(48)))
+                layoutParams = params
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
         return WebView(this).apply {
             setBackgroundColor(Color.BLACK)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -137,18 +188,19 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.setNeedInitialFocus(false)
 
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    this@MainActivity.progress.visibility = View.VISIBLE
-                    errorPanel.visibility = View.GONE
+                    loadingCard.visibility = View.VISIBLE
+                    retryOverlay.visibility = View.GONE
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    this@MainActivity.progress.visibility = View.GONE
+                    loadingCard.visibility = View.GONE
                 }
 
                 override fun onReceivedError(
@@ -163,17 +215,20 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest
-                ): Boolean = handleNavigation(request.url)
+                ): Boolean {
+                    val userGesture = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture()
+                    return handleNavigation(request.url, userGesture)
+                }
 
                 @Suppress("DEPRECATION")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                    return url?.let { handleNavigation(Uri.parse(it)) } ?: false
+                    return url?.let { handleNavigation(Uri.parse(it), false) } ?: false
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    this@MainActivity.progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    if (newProgress >= 100) loadingCard.visibility = View.GONE
                 }
 
                 override fun onCreateWindow(
@@ -211,32 +266,37 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleNavigation(uri: Uri): Boolean {
+    private fun isGrabHost(hostValue: String?): Boolean {
+        val host = hostValue?.lowercase().orEmpty()
+        return host == "grabdot.app" || host.endsWith(".grabdot.app")
+    }
+
+    private fun handleNavigation(uri: Uri, userGesture: Boolean): Boolean {
         val scheme = uri.scheme?.lowercase()
+
         if (scheme == "http" || scheme == "https") {
-            val host = uri.host?.lowercase().orEmpty()
-            if (host == "grabdot.app" || host.endsWith(".grabdot.app")) return false
+            if (isGrabHost(uri.host) || !userGesture) return false
             openExternal(uri)
             return true
         }
 
-        if (scheme == null || scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") {
+        if (scheme == null || scheme == "about" || scheme == "blob" ||
+            scheme == "data" || scheme == "javascript"
+        ) {
             return false
         }
 
-        openExternal(uri)
-        return true
+        if (userGesture || scheme == "mailto" || scheme == "tel" || scheme == "sms") {
+            openExternal(uri)
+            return true
+        }
+        return false
     }
 
     private fun openPopupUrl(url: String?) {
         if (url.isNullOrBlank() || url == "about:blank") return
         val uri = Uri.parse(url)
-        val host = uri.host?.lowercase().orEmpty()
-        if (host == "grabdot.app" || host.endsWith(".grabdot.app")) {
-            webView.loadUrl(url)
-        } else {
-            openExternal(uri)
-        }
+        if (isGrabHost(uri.host)) webView.loadUrl(url) else openExternal(uri)
     }
 
     private fun openExternal(uri: Uri) {
@@ -249,20 +309,49 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun createErrorPanel(): LinearLayout {
+    private fun createLoadingCard(): LinearLayout {
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(28), dp(28), dp(28))
-            visibility = View.GONE
-            background = GradientDrawable().apply {
-                setColor(0xFF15111F.toInt())
-                cornerRadius = dp(24).toFloat()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(16), dp(22), dp(16))
+            background = roundedDrawable(SURFACE, 20, BORDER)
+            elevation = dp(12).toFloat()
+
+            val spinner = ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateTintList = ColorStateList.valueOf(PURPLE)
             }
+            addView(spinner, LinearLayout.LayoutParams(dp(28), dp(28)))
+
+            val label = TextView(this@MainActivity).apply {
+                text = "Загружаем Grab…"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(14), 0, 0, 0)
+            }
+            addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    private fun createRetryOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(0xB8000000.toInt())
+            isClickable = true
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(26), dp(28), dp(26), dp(24))
+            background = roundedDrawable(SURFACE, 26, BORDER)
+            elevation = dp(18).toFloat()
 
             addView(TextView(this@MainActivity).apply {
                 text = "Не удалось загрузить Grab"
                 textSize = 21f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
             })
@@ -270,88 +359,274 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = "Проверь подключение к интернету и попробуй ещё раз."
                 textSize = 14f
-                setTextColor(0xFFBEB9C9.toInt())
+                setTextColor(TEXT_MUTED)
                 gravity = Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(20))
+                setPadding(0, dp(12), 0, dp(22))
             })
 
-            addView(Button(this@MainActivity).apply {
-                text = "Повторить"
-                setOnClickListener {
-                    errorPanel.visibility = View.GONE
-                    webView.loadUrl(HOME_URL)
-                }
+            addView(actionButton("Повторить") {
+                visibility = View.GONE
+                webView.loadUrl(HOME_URL)
             })
         }
+
+        overlay.addView(card, centeredCardParams())
+        return overlay
     }
 
     private fun showLoadError() {
-        this@MainActivity.progress.visibility = View.GONE
-        errorPanel.visibility = View.VISIBLE
+        loadingCard.visibility = View.GONE
+        retryOverlay.visibility = View.VISIBLE
     }
 
     private fun showSettings() {
-        val snowSwitch = CheckBox(this).apply {
-            text = "Снегопад"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isChecked = snowView.visibility == View.VISIBLE
-            setPadding(dp(8), dp(18), dp(8), dp(18))
+        settingsOverlay?.let {
+            root.removeView(it)
+            settingsOverlay = null
         }
 
-        val container = LinearLayout(this).apply {
+        val overlay = modalScrim { closeSettings() }
+        val card = modalCard()
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), 0, dp(22), 0)
-            addView(snowSwitch)
             addView(TextView(this@MainActivity).apply {
-                text = "Падающие снежинки поверх сайта"
+                text = "Настройки"
+                textSize = 25f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Настрой Grab под себя"
                 textSize = 13f
-                setTextColor(0xFFBEB9C9.toInt())
-                setPadding(dp(8), 0, dp(8), dp(8))
+                setTextColor(TEXT_MUTED)
+                setPadding(0, dp(3), 0, 0)
             })
         }
+        header.addView(titleColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(closeButton { closeSettings() })
+        card.addView(header)
 
-        AlertDialog.Builder(this)
-            .setTitle("Настройки Grab")
-            .setView(container)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val enabled = snowSwitch.isChecked
+        val divider = View(this).apply { setBackgroundColor(0x20FFFFFF) }
+        card.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            topMargin = dp(22)
+            bottomMargin = dp(18)
+        })
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val icon = TextView(this).apply {
+            text = "❄"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(PURPLE)
+            background = roundedDrawable(0x332D2148, 0)
+        }
+        row.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
+
+        val labels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Снегопад"
+                textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Падающие снежинки поверх сайта"
+                textSize = 12f
+                setTextColor(TEXT_MUTED)
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val snowSwitch = Switch(this).apply {
+            isChecked = snowView.visibility == View.VISIBLE
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(PURPLE, 0xFFB8B2C4.toInt())
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(0x887D54C7.toInt(), 0x557A7485)
+            )
+            setOnCheckedChangeListener { _, enabled ->
                 preferences.edit().putBoolean("grabSnowEnabled", enabled).apply()
                 snowView.visibility = if (enabled) View.VISIBLE else View.GONE
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
+        row.addView(snowSwitch)
+        card.addView(row)
+
+        card.addView(TextView(this).apply {
+            text = "Изменения сохраняются автоматически."
+            textSize = 12f
+            setTextColor(0xFF827B91.toInt())
+            setPadding(dp(2), dp(20), 0, 0)
+        })
+
+        overlay.addView(card, centeredCardParams())
+        root.addView(overlay)
+        settingsOverlay = overlay
+    }
+
+    private fun closeSettings() {
+        settingsOverlay?.let(root::removeView)
+        settingsOverlay = null
     }
 
     private fun showCreatorWelcome() {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || creatorOverlay != null) return
 
-        AlertDialog.Builder(this)
-            .setTitle("Небольшое сообщение")
-            .setMessage("Это приложение адаптировал bloggervat. Если ты хочешь следить за обновлением приложения или за моей жизнью, подпишись на мой тгк:)")
-            .setPositiveButton("Подписаться") { _, _ ->
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CREATOR_URL)))
-                    preferences.edit().putBoolean("didShowCreatorWelcomeV2", true).apply()
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Та не, спасибо") { _, _ ->
+        val overlay = modalScrim { /* The first-run message stays until a choice is made. */ }
+        val card = modalCard()
+
+        val spark = TextView(this).apply {
+            text = "✦"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(PURPLE)
+        }
+        card.addView(spark, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+
+        card.addView(TextView(this).apply {
+            text = "Небольшое сообщение"
+            textSize = 21f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(10))
+        })
+
+        card.addView(TextView(this).apply {
+            text = "Это приложение адаптировал bloggervat. Если ты хочешь следить за обновлением приложения или за моей жизнью, подпишись на мой тгк:)"
+            textSize = 14f
+            setTextColor(0xFFE0DCE9.toInt())
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+
+        val subscribe = actionButton("Подписаться") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CREATOR_URL)))
                 preferences.edit().putBoolean("didShowCreatorWelcomeV2", true).apply()
+                closeCreatorWelcome()
+            } catch (_: Exception) {
+                Toast.makeText(this, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
             }
-            .setCancelable(false)
-            .show()
+        }
+        card.addView(subscribe, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+            topMargin = dp(22)
+        })
+
+        val skip = TextView(this).apply {
+            text = "Та не, спасибо"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFC1BACA.toInt())
+            background = ripple(roundedDrawable(Color.TRANSPARENT, 0), 0x20FFFFFF)
+            setOnClickListener {
+                preferences.edit().putBoolean("didShowCreatorWelcomeV2", true).apply()
+                closeCreatorWelcome()
+            }
+        }
+        card.addView(skip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+            topMargin = dp(4)
+        })
+
+        overlay.addView(card, centeredCardParams())
+        root.addView(overlay)
+        creatorOverlay = overlay
     }
+
+    private fun closeCreatorWelcome() {
+        creatorOverlay?.let(root::removeView)
+        creatorOverlay = null
+    }
+
+    private fun modalScrim(onOutsideTap: () -> Unit): FrameLayout =
+        FrameLayout(this).apply {
+            setBackgroundColor(0xC9000000.toInt())
+            isClickable = true
+            setOnClickListener { onOutsideTap() }
+        }
+
+    private fun modalCard(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(22))
+            background = roundedDrawable(SURFACE, 28, 0x38FFFFFF)
+            elevation = dp(22).toFloat()
+            isClickable = true
+            setOnClickListener { /* Keep taps inside the panel from closing the overlay. */ }
+        }
+
+    private fun closeButton(onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = "×"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = ripple(circleDrawable(0x22FFFFFF, 0), 0x30FFFFFF)
+            setOnClickListener { onClick() }
+            contentDescription = "Закрыть"
+        }.also {
+            it.layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+        }
+
+    private fun actionButton(title: String, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = title
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = ripple(
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(0xFF9458E8.toInt(), 0xFF5C55D9.toInt())
+                ).apply { cornerRadius = dp(15).toFloat() },
+                0x35FFFFFF
+            )
+            setOnClickListener { onClick() }
+        }
+
+    private fun roundedDrawable(color: Int, radius: Int, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    private fun circleDrawable(color: Int, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    private fun ripple(content: android.graphics.drawable.Drawable, color: Int): RippleDrawable =
+        RippleDrawable(ColorStateList.valueOf(color), content, null)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+        when {
+            creatorOverlay != null -> Unit
+            settingsOverlay != null -> closeSettings()
+            ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
+            else -> super.onBackPressed()
         }
     }
 
@@ -375,32 +650,34 @@ private class SnowfallView(context: android.content.Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        alpha = 150
+        alpha = 145
     }
     private var lastFrameTime = 0L
-    private val flakes = (0 until 44).map { index ->
+    private val flakes = (0 until 36).map { index ->
         Flake(
             x = ((index * 37 + 13) % 100) / 100f,
             y = ((index * 61 + 7) % 100) / 100f,
-            radius = (index % 4 + 1).toFloat(),
-            speed = (22 + index % 5 * 9).toFloat(),
-            drift = ((index % 7) - 3) * 7f
+            radius = (index % 3 + 1).toFloat(),
+            speed = (18 + index % 5 * 7).toFloat(),
+            drift = ((index % 7) - 3) * 4f
         )
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0 || visibility != VISIBLE) return
 
         val now = SystemClock.uptimeMillis()
-        val delta = if (lastFrameTime == 0L) 0f else ((now - lastFrameTime) / 1000f).coerceIn(0f, 0.05f)
+        val delta = if (lastFrameTime == 0L) 0f else
+            ((now - lastFrameTime) / 1000f).coerceIn(0f, 0.05f)
         lastFrameTime = now
 
         flakes.forEachIndexed { index, flake ->
             flake.y += flake.speed * delta
             flake.x += (
-                sin(now / 900.0 + index) * flake.drift.toDouble() * delta.toDouble() / width.toDouble()
-            ).toFloat()
+                sin(now / 1100.0 + index) * flake.drift.toDouble() *
+                    delta.toDouble() / width.toDouble()
+                ).toFloat()
 
             if (flake.y > height + flake.radius) {
                 flake.y = -flake.radius

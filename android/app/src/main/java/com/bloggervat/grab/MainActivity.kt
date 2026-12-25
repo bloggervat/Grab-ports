@@ -189,7 +189,18 @@ class MainActivity : Activity() {
             settings.loadsImagesAutomatically = true
             settings.allowFileAccess = false
             settings.allowContentAccess = true
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+
+            // Let the HTTPS site load legacy HTTP stylesheets only when it requests them.
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+
+            // Remove the WebView marker so the server returns its normal mobile web layout.
+            settings.userAgentString = settings.userAgentString
+                .replace(Regex(";\\s*wv\\)"), ")")
+                .replace("Version/4.0 ", "")
+
+            settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+            settings.blockNetworkImage = false
+            settings.loadsImagesAutomatically = true
             settings.setNeedInitialFocus(false)
 
             CookieManager.getInstance().setAcceptCookie(true)

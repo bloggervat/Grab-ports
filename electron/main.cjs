@@ -95,7 +95,14 @@ const MUSIC_OBSERVER_SCRIPT = String.raw\`(() => {
           src: item?.src || "",
           size: Math.max(...String(item?.sizes || "").split("x").map((part) => Number(part) || 0))
         }))
-        .filter((item) => /^https?:\\/\\//i.test(item.src))
+        .filter((item) => {
+          try {
+            const url = new URL(item.src);
+            return url.protocol === "https:" || url.protocol === "http:";
+          } catch {
+            return false;
+          }
+        })
         .sort((a, b) => b.size - a.size)[0];
 
       const artworkUrl = artwork?.src || "";
@@ -192,10 +199,18 @@ function updateDiscordMusicPresence(track, force = false) {
     0,
     duration ? Math.min(Number(track.currentTime) || 0, duration) : Number(track.currentTime) || 0
   );
-  const artworkUrl = /^https?:\\/\\//i.test(String(track.artworkUrl || "")) &&
-    String(track.artworkUrl).length <= 256
-    ? String(track.artworkUrl)
-    : "";
+  let artworkUrl = "";
+  try {
+    const candidateArtworkUrl = new URL(String(track.artworkUrl || ""));
+    if (
+      (candidateArtworkUrl.protocol === "https:" || candidateArtworkUrl.protocol === "http:") &&
+      candidateArtworkUrl.href.length <= 256
+    ) {
+      artworkUrl = candidateArtworkUrl.href;
+    }
+  } catch {
+    // Invalid, local, blob, and data URLs cannot be used as remote Discord artwork.
+  }
 
   const trackKey = [artist, title, artworkUrl, duration].join("|");
   const now = Date.now();

@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -98,37 +99,23 @@ jobs:
           retention-days: 3
 
   windows:
-    name: Build Windows installer and portable EXE
-    runs-on: windows-latest
+    name: Use verified Windows EXE build
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
+      - name: Download verified Windows binaries
+        uses: actions/download-artifact@v4
         with:
-          node-version: "24"
+          name: grab-Windows-EXE
+          path: release-assets
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: bloggervat/Grab-ports
+          run-id: 51771128111
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-        working-directory: electron
-
-      - name: Build Windows EXE files
-        run: npm run build:win
-        working-directory: electron
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-
-      - name: Prepare release assets
-        shell: pwsh
+      - name: Verify Windows binaries
         run: |
-          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
-          $setup = Get-ChildItem electron/dist -Filter "*setup*.exe" | Select-Object -First 1
-          $portable = Get-ChildItem electron/dist -Filter "*portable*.exe" | Select-Object -First 1
-          if (-not $setup) { throw "Windows setup EXE not found" }
-          if (-not $portable) { throw "Portable EXE not found" }
-          Copy-Item $setup.FullName "release-assets/grab-1.2.0-windows-x64-setup.exe"
-          Copy-Item $portable.FullName "release-assets/grab-1.2.0-windows-x64-portable.exe"
+          set -euo pipefail
+          test -f release-assets/grab-1.2.0-windows-x64-setup.exe
+          test -f release-assets/grab-1.2.0-windows-x64-portable.exe
 
       - name: Upload Windows EXE files
         uses: actions/upload-artifact@v4

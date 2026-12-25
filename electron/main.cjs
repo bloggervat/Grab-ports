@@ -4,17 +4,134 @@ const path = require("node:path");
 const HOME_URL = "https://grabdot.app/?app=1";
 const APP_ID = "fun.bloggervat.grab";
 const APP_NAME = "grab.";
-// Set this to the Application ID from the Discord Developer Portal to enable Rich Presence.
 const DISCORD_CLIENT_ID = "1585979616223297619";
+const DISCORD_ACTIVITY_NAME = "GRAB";
 const DISCORD_RETRY_DELAY = 15_000;
-const DISCORD_STARTED_AT = Date.now();
+const DISCORD_UPDATE_INTERVAL = 5_000;
+const PRESENCE_PREFIX = "__GRAB_DISCORD_PRESENCE__";
 
 let mainWindow = null;
 let discordClient = null;
+let discordReady = false;
 let discordRetryTimer = null;
 let isQuitting = false;
+let latestTrack = null;
+let lastPresenceTrackKey = "";
+let lastPresenceUpdateAt = 0;
+let presenceIsActive = false;
 
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+
+const MUSIC_OBSERVER_SCRIPT = String.raw\`(() => {
+  if (window.__grabDiscordMusicObserverInstalled) return;
+  window.__grabDiscordMusicObserverInstalled = true;
+
+  const PREFIX = "__GRAB_DISCORD_PRESENCE__";
+  let wasPlaying = false;
+  let lastSentKey = "";
+
+  // Capture Media Session position data as a fallback for players that do
+  // not expose a normal HTMLAudioElement/HTMLVideoElement timeline.
+  try {
+    const session = navigator.mediaSession;
+    const prototype = session && Object.getPrototypeOf(session);
+    const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, "setPositionState");
+
+    if (session && descriptor && typeof descriptor.value === "function") {
+      const originalSetPositionState = descriptor.value;
+      Object.defineProperty(session, "setPositionState", {
+        configurable: true,
+        value: function (state) {
+          window.__grabDiscordPositionState = state;
+          return originalSetPositionState.call(this, state);
+        }
+      });
+    }
+  } catch {
+    // The normal media-element timeline below remains available.
+  }
+
+  function publish() {
+    try {
+      const session = navigator.mediaSession;
+      const metadata = session && session.metadata;
+      const activeMedia = Array.from(document.querySelectorAll("audio, video"))
+        .filter((media) => !media.paused && !media.ended)
+        .sort((a, b) => {
+          const aTime = Number(a.currentTime) || 0;
+          const bTime = Number(b.currentTime) || 0;
+          return bTime - aTime;
+        })[0] || null;
+
+      const positionState = window.__grabDiscordPositionState || null;
+      const isPlaying = Boolean(activeMedia) || session?.playbackState === "playing";
+
+      if (!isPlaying) {
+        if (wasPlaying) {
+          console.log(PREFIX + JSON.stringify({ playing: false }));
+          lastSentKey = "";
+        }
+        wasPlaying = false;
+        return;
+      }
+
+      wasPlaying = true;
+
+      const title = String(metadata?.title || "").trim();
+      const artist = String(metadata?.artist || "").trim();
+      const currentTime = activeMedia
+        ? Number(activeMedia.currentTime) || 0
+        : Number(positionState?.position) || 0;
+      const elementDuration = activeMedia ? Number(activeMedia.duration) : NaN;
+      const stateDuration = Number(positionState?.duration);
+      const duration = Number.isFinite(elementDuration) && elementDuration > 0
+        ? elementDuration
+        : Number.isFinite(stateDuration) && stateDuration > 0
+          ? stateDuration
+          : null;
+
+      const artwork = Array.from(metadata?.artwork || [])
+        .map((item) => ({
+          src: item?.src || "",
+          size: Math.max(...String(item?.sizes || "").split("x").map((part) => Number(part) || 0))
+        }))
+        .filter((item) => /^https?:\\/\\//i.test(item.src))
+        .sort((a, b) => b.size - a.size)[0];
+
+      const artworkUrl = artwork?.src || "";
+      const trackKey = [artist, title, artworkUrl, duration].join("|");
+      const timeBucket = Math.floor(Math.max(0, currentTime) / 4);
+
+      if (!title || !artist) return;
+
+      // Send on track changes and periodically while playing. The main
+      // process throttles the RPC updates to avoid flooding Discord.
+      const key = trackKey + "|" + timeBucket;
+      if (key === lastSentKey) return;
+      lastSentKey = key;
+
+      console.log(PREFIX + JSON.stringify({
+        playing: true,
+        title,
+        artist,
+        artworkUrl,
+        currentTime: Math.max(0, currentTime),
+        duration
+      }));
+    } catch {
+      // A metadata edge case should never interfere with playback.
+    }
+  }
+
+  document.addEventListener("play", publish, true);
+  document.addEventListener("playing", publish, true);
+  document.addEventListener("pause", publish, true);
+  document.addEventListener("ended", publish, true);
+  document.addEventListener("loadedmetadata", publish, true);
+  document.addEventListener("durationchange", publish, true);
+  window.setInterval(publish, 1000);
+  publish();
+})();\`;
 
 function isGrabUrl(rawUrl) {
   try {
@@ -38,6 +155,133 @@ function openExternal(rawUrl) {
     }
   } catch (error) {
     console.error("Blocked invalid external URL:", error);
+  }
+}
+
+function formatElapsedTime(seconds) {
+  const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(safeSeconds / 60);
+  const remainingSeconds = safeSeconds % 60;
+  return String(minutes).padStart(2, "0") + ":" + String(remainingSeconds).padStart(2, "0");
+}
+
+function clearDiscordMusicPresence() {
+  latestTrack = null;
+  lastPresenceTrackKey = "";
+  lastPresenceUpdateAt = 0;
+
+  if (!discordReady || !discordClient?.user || !presenceIsActive) return;
+
+  presenceIsActive = false;
+  Promise.resolve(discordClient.user.clearActivity()).catch((error) => {
+    console.warn("Could not clear Discord Rich Presence:", error);
+  });
+}
+
+function updateDiscordMusicPresence(track, force = false) {
+  if (!track?.playing || !discordReady || !discordClient?.user) return;
+
+  const title = String(track.title || "").trim();
+  const artist = String(track.artist || "").trim();
+  if (!title || !artist) return;
+
+  const duration = Number.isFinite(Number(track.duration)) && Number(track.duration) > 0
+    ? Number(track.duration)
+    : null;
+  const currentTime = Math.max(
+    0,
+    duration ? Math.min(Number(track.currentTime) || 0, duration) : Number(track.currentTime) || 0
+  );
+  const artworkUrl = /^https?:\\/\\//i.test(String(track.artworkUrl || "")) &&
+    String(track.artworkUrl).length <= 256
+    ? String(track.artworkUrl)
+    : "";
+
+  const trackKey = [artist, title, artworkUrl, duration].join("|");
+  const now = Date.now();
+
+  if (
+    !force &&
+    trackKey === lastPresenceTrackKey &&
+    now - lastPresenceUpdateAt < DISCORD_UPDATE_INTERVAL
+  ) {
+    return;
+  }
+
+  lastPresenceTrackKey = trackKey;
+  lastPresenceUpdateAt = now;
+
+  const activity = {
+    name: DISCORD_ACTIVITY_NAME,
+    type: 2, // Listening
+    statusDisplayType: 0, // Name: "Listening to GRAB"
+    details: (artist + " - " + title).slice(0, 128),
+    state: formatElapsedTime(currentTime),
+    startTimestamp: now - currentTime * 1000
+  };
+
+  if (duration) {
+    activity.endTimestamp = activity.startTimestamp + duration * 1000;
+  }
+
+  if (artworkUrl) {
+    activity.largeImageKey = artworkUrl;
+    activity.largeImageText = (artist + " - " + title).slice(0, 128);
+  }
+
+  Promise.resolve(discordClient.user.setActivity(activity))
+    .then(() => {
+      presenceIsActive = true;
+    })
+    .catch((error) => {
+      console.warn("Could not update Discord Rich Presence:", error);
+    });
+}
+
+function receiveMusicMetadata(payload) {
+  if (!payload || typeof payload !== "object") return;
+
+  if (payload.playing === false) {
+    clearDiscordMusicPresence();
+    return;
+  }
+
+  if (
+    payload.playing !== true ||
+    typeof payload.title !== "string" ||
+    typeof payload.artist !== "string"
+  ) {
+    return;
+  }
+
+  const track = {
+    playing: true,
+    title: payload.title.slice(0, 256),
+    artist: payload.artist.slice(0, 256),
+    artworkUrl: typeof payload.artworkUrl === "string" ? payload.artworkUrl.slice(0, 2048) : "",
+    currentTime: Number(payload.currentTime) || 0,
+    duration: Number.isFinite(Number(payload.duration)) ? Number(payload.duration) : null
+  };
+
+  latestTrack = track;
+  updateDiscordMusicPresence(track);
+}
+
+function handleRendererConsoleMessage(details, legacyMessage) {
+  const message = typeof details === "string"
+    ? details
+    : typeof details?.message === "string"
+      ? details.message
+      : typeof legacyMessage === "string"
+        ? legacyMessage
+        : "";
+
+  if (!message.startsWith(PRESENCE_PREFIX)) return;
+
+  try {
+    receiveMusicMetadata(JSON.parse(message.slice(PRESENCE_PREFIX.length)));
+  } catch (error) {
+    console.warn("Invalid music metadata received for Discord:", error);
   }
 }
 
@@ -70,16 +314,8 @@ async function connectDiscordPresence() {
 
   client.on("ready", () => {
     if (discordClient !== client || isQuitting) return;
-
-    Promise.resolve(
-      client.user?.setActivity({
-        details: "Использует grab.",
-        state: "На сайте grabdot.app",
-        startTimestamp: DISCORD_STARTED_AT
-      })
-    ).catch((error) => {
-      console.warn("Could not update Discord Rich Presence:", error);
-    });
+    discordReady = true;
+    if (latestTrack) updateDiscordMusicPresence(latestTrack, true);
   });
 
   client.on("error", (error) => {
@@ -88,6 +324,8 @@ async function connectDiscordPresence() {
 
   client.on("disconnected", () => {
     if (discordClient !== client) return;
+    discordReady = false;
+    presenceIsActive = false;
     discordClient = null;
     scheduleDiscordReconnect();
   });
@@ -96,7 +334,10 @@ async function connectDiscordPresence() {
     await client.login();
   } catch (error) {
     console.info("Discord is not available; Rich Presence will retry later.");
-    if (discordClient === client) discordClient = null;
+    if (discordClient === client) {
+      discordClient = null;
+      discordReady = false;
+    }
 
     try {
       await client.destroy();
@@ -146,6 +387,14 @@ function createMenu() {
   Menu.setApplicationMenu(menu);
 }
 
+function injectMusicObserver(contents) {
+  if (!isGrabUrl(contents.getURL())) return;
+
+  void contents.executeJavaScript(MUSIC_OBSERVER_SCRIPT).catch((error) => {
+    console.warn("Could not install Grab music metadata observer:", error);
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -174,6 +423,15 @@ function createWindow() {
   contents.setUserAgent(
     contents.getUserAgent().replace(" Electron/" + process.versions.electron, "")
   );
+
+  contents.on("console-message", (_event, details, legacyMessage) => {
+    if (!isGrabUrl(contents.getURL())) return;
+    handleRendererConsoleMessage(details, legacyMessage);
+  });
+
+  contents.on("did-finish-load", () => {
+    injectMusicObserver(contents);
+  });
 
   contents.on("page-title-updated", (event) => {
     event.preventDefault();
@@ -237,6 +495,8 @@ app.on("before-quit", () => {
 
   const client = discordClient;
   discordClient = null;
+  discordReady = false;
+
   if (client) {
     void client.destroy().catch((error) => {
       console.debug("Could not close Discord RPC connection:", error);

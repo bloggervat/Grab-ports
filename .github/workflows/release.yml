@@ -1,14 +1,9 @@
-name: Build and publish grab. release
+name: Publish grab. GitHub Release
 
 on:
   push:
     branches: [main]
     paths:
-      - "android/app/build.gradle.kts"
-      - "android/app/src/main/res/values/strings.xml"
-      - "Grab/Info.plist"
-      - "Grab.xcodeproj/project.pbxproj"
-      - "electron/**"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -17,139 +12,55 @@ permissions:
   contents: write
 
 jobs:
-  android:
-    name: Build Android APK
+  publish:
+    name: Attach verified platform builds to release
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.9"
-
-      - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
-        working-directory: android
-
-      - name: Prepare release asset
-        run: |
-          mkdir -p release-assets
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/grab-1.2.0-android.apk
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
+      - name: Download verified Android APK
+        uses: actions/download-artifact@v4
         with:
           name: grab-release-android
-          path: release-assets/grab-1.2.0-android.apk
-          if-no-files-found: error
-          retention-days: 3
+          path: release-assets/android
+          repository: bloggervat/Grab-ports
+          run-id: 51771309419
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-  ios:
-    name: Build unsigned iOS IPA
-    runs-on: macos-15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Prepare app icon
-        run: |
-          set -euo pipefail
-          ICON="Grab/Assets.xcassets/AppIcon.appiconset/logo.png"
-          test -f "$ICON"
-          brew install webp
-          dwebp "$ICON" -o "$RUNNER_TEMP/grab-AppIcon.png"
-          sips -z 1024 1024 "$RUNNER_TEMP/grab-AppIcon.png" --out "$ICON" >/dev/null
-
-      - name: Archive for iOS
-        run: |
-          xcodebuild archive \
-            -project Grab.xcodeproj \
-            -scheme Grab \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/grab.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Package unsigned IPA
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$RUNNER_TEMP/grab.xcarchive/Products/Applications/Grab.app" "$RUNNER_TEMP/ipa/Payload/"
-          cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/grab-1.2.0-ios-unsigned.ipa" Payload
-
-      - name: Upload iOS IPA
-        uses: actions/upload-artifact@v4
+      - name: Download verified unsigned iOS IPA
+        uses: actions/download-artifact@v4
         with:
           name: grab-release-ios
-          path: grab-1.2.0-ios-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 3
-
-  windows:
-    name: Use verified Windows EXE build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download verified Windows binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: grab-Windows-EXE
-          path: release-assets
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-assets/ios
           repository: bloggervat/Grab-ports
-          run-id: 51771128111
+          run-id: 51771309419
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify Windows binaries
-        run: |
-          set -euo pipefail
-          test -f release-assets/grab-1.2.0-windows-x64-setup.exe
-          test -f release-assets/grab-1.2.0-windows-x64-portable.exe
-
-      - name: Upload Windows EXE files
-        uses: actions/upload-artifact@v4
+      - name: Download verified Windows EXE files
+        uses: actions/download-artifact@v4
         with:
           name: grab-release-windows
-          path: release-assets/*.exe
-          if-no-files-found: error
-          retention-days: 3
+          path: release-assets/windows
+          repository: bloggervat/Grab-ports
+          run-id: 51771309419
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-  publish:
-    name: Publish GitHub Release
-    needs: [android, ios, windows]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download platform builds
-        uses: actions/download-artifact@v4
-        with:
-          pattern: grab-release-*
-          path: release-assets
-          merge-multiple: true
-
-      - name: Verify release files
+      - name: Collect and verify all release files
         run: |
           set -euo pipefail
-          ls -lah release-assets
-          test -f release-assets/grab-1.2.0-android.apk
-          test -f release-assets/grab-1.2.0-ios-unsigned.ipa
-          test -f release-assets/grab-1.2.0-windows-x64-setup.exe
-          test -f release-assets/grab-1.2.0-windows-x64-portable.exe
+          mkdir -p release-assets/final
+          cp release-assets/android/grab-1.2.0-android.apk release-assets/final/
+          cp release-assets/ios/grab-1.2.0-ios-unsigned.ipa release-assets/final/
+          cp release-assets/windows/grab-1.2.0-windows-x64-setup.exe release-assets/final/
+          cp release-assets/windows/grab-1.2.0-windows-x64-portable.exe release-assets/final/
+          ls -lah release-assets/final
+          test -f release-assets/final/grab-1.2.0-android.apk
+          test -f release-assets/final/grab-1.2.0-ios-unsigned.ipa
+          test -f release-assets/final/grab-1.2.0-windows-x64-setup.exe
+          test -f release-assets/final/grab-1.2.0-windows-x64-portable.exe
 
       - name: Publish grab. v1.2.0
         uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*
+          files: release-assets/final/*
           overwrite_files: true
           tag_name: v1.2.0
           name: grab. v1.2.0

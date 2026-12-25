@@ -22,6 +22,12 @@ jobs:
       - name: Validate project and scheme
         run: xcodebuild -list -project Grab.xcodeproj
 
+      - name: Prepare app icon
+        run: |
+          brew install librsvg
+          rsvg-convert -w 1024 -h 1024 Grab/Assets.xcassets/AppIcon.appiconset/AppIcon.svg \
+            -o Grab/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
       - name: Archive for iOS
         run: |
           xcodebuild archive \

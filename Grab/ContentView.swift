@@ -11,6 +11,9 @@ struct ContentView: View {
     @State private var isMediaPlaying = false
     @State private var mediaTitle = "Grab"
     @State private var reloadID = UUID()
+    @AppStorage("grabSnowEnabled") private var snowEnabled = true
+    @AppStorage("grabDancerEnabled") private var dancerEnabled = true
+    @State private var showSettings = false
 
     var body: some View {
         ZStack {
@@ -25,12 +28,14 @@ struct ContentView: View {
             )
             .ignoresSafeArea(edges: .bottom)
 
-            SnowfallView()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if snowEnabled {
+                SnowfallView()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
 
-            if isMediaPlaying {
+            if isMediaPlaying && dancerEnabled {
                 DancingBuddy()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 18)
@@ -65,8 +70,38 @@ struct ContentView: View {
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
             }
 
+            if showSettings {
+                settingsOverlay
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .zIndex(20)
+            }
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            showSettings = true
+                        }
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                    }
+                    .accessibilityLabel("Настройки Grab")
+                }
+                Spacer()
+            }
+            .padding(.top, 12)
+            .padding(.trailing, 14)
+            .zIndex(8)
+
             if showCreatorWelcome {
-                creatorWelcome.transition(.opacity).zIndex(10)
+                creatorWelcome.transition(.opacity).zIndex(30)
             }
         }
         .background(Color.black)
@@ -79,6 +114,95 @@ struct ContentView: View {
         }
         .onChange(of: mediaTitle) { title in
             updateNowPlaying(playing: isMediaPlaying, title: title)
+        }
+    }
+
+    private var settingsOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.78)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                        showSettings = false
+                    }
+                }
+
+            VStack(spacing: 0) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Настройки")
+                            .font(.system(size: 27, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Настрой Grab под себя")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.62))
+                    }
+                    Spacer()
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            showSettings = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.white.opacity(0.12), in: Circle())
+                    }
+                }
+                .padding(.bottom, 26)
+
+                settingRow(
+                    title: "Снегопад",
+                    subtitle: "Падающие снежинки поверх сайта",
+                    icon: "snowflake",
+                    isOn: $snowEnabled
+                )
+
+                Rectangle().fill(.white.opacity(0.1)).frame(height: 1).padding(.vertical, 16)
+
+                settingRow(
+                    title: "Танцующий человечек",
+                    subtitle: "Показывать анимацию во время музыки",
+                    icon: "figure.dance",
+                    isOn: $dancerEnabled
+                )
+
+                Spacer(minLength: 20)
+
+                Text("GRAB • НАСТРОЙКИ")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(.white.opacity(0.35))
+            }
+            .padding(24)
+            .frame(maxWidth: 430, maxHeight: 420)
+            .background(
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(Color(red: 0.075, green: 0.065, blue: 0.15))
+                    .overlay(RoundedRectangle(cornerRadius: 28).stroke(.white.opacity(0.15), lineWidth: 1))
+            )
+            .shadow(color: .black.opacity(0.4), radius: 35, y: 15)
+            .padding(.horizontal, 22)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+    }
+
+    private func settingRow(title: String, subtitle: String, icon: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color(red: 0.78, green: 0.57, blue: 1))
+                .frame(width: 44, height: 44)
+                .background(Color.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.58))
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn).labelsHidden().tint(.purple)
         }
     }
 

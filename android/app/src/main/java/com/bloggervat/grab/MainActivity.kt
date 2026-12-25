@@ -430,7 +430,7 @@ class MainActivity : Activity() {
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(PURPLE)
-            background = roundedDrawable(0x332D2148, 0)
+            background = roundedDrawable(0x332D2148, 14, 0)
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
 
@@ -536,7 +536,7 @@ class MainActivity : Activity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(0xFFC1BACA.toInt())
-            background = ripple(roundedDrawable(Color.TRANSPARENT, 0), 0x20FFFFFF)
+            background = ripple(roundedDrawable(Color.TRANSPARENT, 14, 0), 0x20FFFFFF)
             setOnClickListener {
                 preferences.edit().putBoolean("didShowCreatorWelcomeV2", true).apply()
                 closeCreatorWelcome()

@@ -34,13 +34,13 @@ jobs:
           run-id: 51771309419
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Download Windows EXE files with Discord Rich Presence
+      - name: Download Windows EXE files with music Discord Rich Presence
         uses: actions/download-artifact@v4
         with:
           name: grab-Windows-EXE
           path: release-assets/windows
           repository: bloggervat/Grab-ports
-          run-id: 51776561264
+          run-id: 51778632239
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Collect and verify all release files
@@ -75,7 +75,7 @@ jobs:
             Официальная страница проекта: https://grabdot.app/?app=1
 
             ### Загрузки
-            - **Windows** — сборка с Discord Rich Presence (при запущенном Discord).
+            - **Windows** — музыкальный Discord Rich Presence: обложка, исполнитель, название трека и прогресс прослушивания (при наличии метаданных от плеера и запущенном Discord).
             - **Android** — APK для установки на Android.
             - **iOS** — неподписанный IPA. Для установки потребуется AltStore или другой способ подписи.
             - **Windows Installer** — обычная установка с ярлыками.

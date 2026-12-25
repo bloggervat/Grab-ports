@@ -98,7 +98,7 @@ function createWindow() {
 
   // Keep the site from seeing Electron's product token in its browser user agent.
   contents.setUserAgent(
-    contents.getUserAgent().replace(/\\sElectron\\/[^\\s]+/g, "")
+    contents.getUserAgent().replace(" Electron/" + process.versions.electron, "")
   );
 
   contents.on("will-navigate", (event, url) => {

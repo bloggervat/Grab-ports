@@ -5,7 +5,7 @@ import MediaPlayer
 import AVFAudio
 
 struct ContentView: View {
-    @AppStorage("didShowCreatorWelcome") private var didShowCreatorWelcome = false
+    @AppStorage("didShowCreatorWelcomeV2") private var didShowCreatorWelcome = false
     @State private var showCreatorWelcome = false
     @State private var isLoading = true
     @State private var loadFailed = false

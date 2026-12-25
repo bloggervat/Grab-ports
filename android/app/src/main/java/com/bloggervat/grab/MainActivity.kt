@@ -143,12 +143,12 @@ class MainActivity : Activity() {
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.setVisibility(View.VISIBLE)
+                    this@MainActivity.progress.visibility = View.VISIBLE
                     errorPanel.visibility = View.GONE
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.setVisibility(View.GONE)
+                    this@MainActivity.progress.visibility = View.GONE
                 }
 
                 override fun onReceivedError(
@@ -173,7 +173,7 @@ class MainActivity : Activity() {
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.setVisibility(if (newProgress >= 100) View.GONE else View.VISIBLE)
+                    this@MainActivity.progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
 
                 override fun onCreateWindow(
@@ -286,7 +286,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLoadError() {
-        progress.setVisibility(View.GONE)
+        this@MainActivity.progress.visibility = View.GONE
         errorPanel.visibility = View.VISIBLE
     }
 

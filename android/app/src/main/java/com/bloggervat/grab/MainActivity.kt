@@ -182,13 +182,14 @@ class MainActivity : Activity() {
                     isUserGesture: Boolean,
                     resultMsg: Message?
                 ): Boolean {
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    val message = resultMsg ?: return false
+                    val transport = message.obj as? WebView.WebViewTransport ?: return false
                     val popup = WebView(this@MainActivity)
                     popup.settings.javaScriptEnabled = true
                     popup.webViewClient = object : WebViewClient() {
                         @Suppress("DEPRECATION")
                         override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                            if (url != null && url != "about:blank") handleNavigation(Uri.parse(url))
+                            openPopupUrl(url)
                             view?.post { view.destroy() }
                             return true
                         }
@@ -197,13 +198,13 @@ class MainActivity : Activity() {
                             view: WebView?,
                             request: WebResourceRequest
                         ): Boolean {
-                            handleNavigation(request.url)
+                            openPopupUrl(request.url.toString())
                             view?.post { view.destroy() }
                             return true
                         }
                     }
                     transport.webView = popup
-                    resultMsg.sendToTarget()
+                    message.sendToTarget()
                     return true
                 }
             }
@@ -225,6 +226,17 @@ class MainActivity : Activity() {
 
         openExternal(uri)
         return true
+    }
+
+    private fun openPopupUrl(url: String?) {
+        if (url.isNullOrBlank() || url == "about:blank") return
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase().orEmpty()
+        if (host == "grabdot.app" || host.endsWith(".grabdot.app")) {
+            webView.loadUrl(url)
+        } else {
+            openExternal(uri)
+        }
     }
 
     private fun openExternal(uri: Uri) {
@@ -266,7 +278,7 @@ class MainActivity : Activity() {
             addView(Button(this@MainActivity).apply {
                 text = "Повторить"
                 setOnClickListener {
-                    visibility = View.GONE
+                    errorPanel.visibility = View.GONE
                     webView.loadUrl(HOME_URL)
                 }
             })
@@ -386,17 +398,18 @@ private class SnowfallView(context: android.content.Context) : View(context) {
 
         flakes.forEachIndexed { index, flake ->
             flake.y += flake.speed * delta
-            flake.x += (sin(now / 900.0 + index) * flake.drift * delta).toFloat()
+            flake.x += (
+                sin(now / 900.0 + index) * flake.drift.toDouble() * delta.toDouble() / width.toDouble()
+            ).toFloat()
 
             if (flake.y > height + flake.radius) {
                 flake.y = -flake.radius
-                flake.x = ((index * 29 + 17) % 100) / 100f * width
+                flake.x = ((index * 29 + 17) % 100) / 100f
             }
-            if (flake.x < -flake.radius) flake.x = width + flake.radius
-            if (flake.x > width + flake.radius) flake.x = -flake.radius
+            if (flake.x < 0f) flake.x = 1f
+            if (flake.x > 1f) flake.x = 0f
 
-            val px = if (flake.x in 0f..1f) flake.x * width else flake.x
-            canvas.drawCircle(px, flake.y, flake.radius, paint)
+            canvas.drawCircle(flake.x * width, flake.y, flake.radius, paint)
         }
 
         postInvalidateDelayed(33)

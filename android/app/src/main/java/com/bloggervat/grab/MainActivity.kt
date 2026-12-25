@@ -75,18 +75,20 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
             setOnApplyWindowInsetsListener { view, insets ->
-                val safeInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val safeInsets = insets.getInsets(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                    )
+                    view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
                 } else {
                     @Suppress("DEPRECATION")
-                    android.graphics.Insets.of(
+                    view.setPadding(
                         insets.systemWindowInsetLeft,
                         insets.systemWindowInsetTop,
                         insets.systemWindowInsetRight,
                         insets.systemWindowInsetBottom
                     )
                 }
-                view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
                 insets
             }
         }
@@ -365,7 +367,7 @@ class MainActivity : Activity() {
             })
 
             addView(actionButton("Повторить") {
-                visibility = View.GONE
+                retryOverlay.visibility = View.GONE
                 webView.loadUrl(HOME_URL)
             })
         }

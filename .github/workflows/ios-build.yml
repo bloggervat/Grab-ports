@@ -3,6 +3,10 @@ name: Build Grab IPA
 on:
   push:
     branches: [main]
+    paths:
+      - "Grab/**"
+      - "Grab.xcodeproj/**"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 permissions:

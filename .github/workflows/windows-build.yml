@@ -1,0 +1,47 @@
+name: Build Grab Windows EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "electron/**"
+      - "android/app/src/main/res/drawable-nodpi/grab_logo.webp"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows installer and portable EXE
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: electron/package.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: electron
+
+      - name: Build Windows EXE files
+        run: npm run build:win
+        working-directory: electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload Windows EXE files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grab-Windows-EXE
+          path: electron/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14

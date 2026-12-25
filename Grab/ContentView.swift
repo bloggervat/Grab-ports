@@ -230,9 +230,13 @@ struct ContentView: View {
                     .font(.body).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
-                    didShowCreatorWelcome = true
-                    showCreatorWelcome = false
-                    if let url = URL(string: "https://t.me/bedrockarzrp") { UIApplication.shared.open(url) }
+                    guard let url = URL(string: "https://t.me/bedrockarzrp") else { return }
+                    UIApplication.shared.open(url, options: [:]) { opened in
+                        if opened {
+                            didShowCreatorWelcome = true
+                            showCreatorWelcome = false
+                        }
+                    }
                 } label: {
                     Text("Подписаться").font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)

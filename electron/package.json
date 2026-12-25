@@ -1,8 +1,8 @@
 {
   "name": "grab-windows",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Unofficial Windows desktop wrapper for Grab",
+  "description": "Unofficial Windows desktop wrapper for grab.",
   "author": "bloggervat",
   "main": "main.cjs",
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "fun.bloggervat.grab",
-    "productName": "Grab",
+    "productName": "grab.",
     "asar": true,
     "directories": {
       "output": "dist",
@@ -39,7 +39,7 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "Grab-${version}-${arch}.${ext}",
+      "artifactName": "grab-${version}-windows-x64-setup.${ext}",
       "requestedExecutionLevel": "asInvoker"
     },
     "nsis": {
@@ -48,10 +48,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Grab"
+      "shortcutName": "grab."
     },
     "portable": {
-      "artifactName": "Grab-${version}-portable-${arch}.${ext}"
+      "artifactName": "grab-${version}-windows-x64-portable.${ext}"
     }
   }
 }

@@ -3,6 +3,7 @@ const path = require("node:path");
 
 const HOME_URL = "https://grabdot.app/?app=1";
 const APP_ID = "fun.bloggervat.grab";
+const APP_NAME = "grab.";
 
 let mainWindow = null;
 
@@ -36,7 +37,7 @@ function openExternal(rawUrl) {
 function createMenu() {
   const menu = Menu.buildFromTemplate([
     {
-      label: "Grab",
+      label: APP_NAME,
       submenu: [
         {
           label: "Перезагрузить",
@@ -61,7 +62,7 @@ function createMenu() {
       label: "Справка",
       submenu: [
         {
-          label: "Открыть Grab в браузере",
+          label: "Открыть grab. в браузере",
           click: () => openExternal(HOME_URL)
         }
       ]
@@ -78,7 +79,7 @@ function createWindow() {
     minWidth: 860,
     minHeight: 600,
     show: false,
-    title: "Grab",
+    title: APP_NAME,
     backgroundColor: "#090810",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "assets", "grab.ico"),
@@ -96,10 +97,14 @@ function createWindow() {
 
   const contents = mainWindow.webContents;
 
-  // Keep the site from seeing Electron's product token in its browser user agent.
   contents.setUserAgent(
     contents.getUserAgent().replace(" Electron/" + process.versions.electron, "")
   );
+
+  contents.on("page-title-updated", (event) => {
+    event.preventDefault();
+    mainWindow?.setTitle(APP_NAME);
+  });
 
   contents.on("will-navigate", (event, url) => {
     if (!isGrabUrl(url)) {

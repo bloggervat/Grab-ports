@@ -3,6 +3,8 @@ import WebKit
 import UIKit
 
 struct ContentView: View {
+    @AppStorage("didShowCreatorWelcome") private var didShowCreatorWelcome = false
+    @State private var showCreatorWelcome = false
     @State private var isLoading = true
     @State private var loadFailed = false
     @State private var reloadID = UUID()
@@ -49,8 +51,87 @@ struct ContentView: View {
                 .frame(maxWidth: 320)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
             }
+
+            if showCreatorWelcome {
+                creatorWelcome
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
         }
         .background(Color.black)
+        .onAppear {
+            if !didShowCreatorWelcome {
+                showCreatorWelcome = true
+            }
+        }
+    }
+
+    private var creatorWelcome: some View {
+        ZStack {
+            Color.black.opacity(0.68)
+                .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.72, green: 0.42, blue: 1.0))
+                    .padding(.top, 6)
+
+                Text("Небольшое сообщение")
+                    .font(.title3.bold())
+                    .foregroundStyle(.white)
+
+                Text("Это приложение адаптировал bloggervat. Если ты хочешь следить за обновлением приложения или за моей жизнью, подпишись на мой тгк:)")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    didShowCreatorWelcome = true
+                    showCreatorWelcome = false
+                    if let url = URL(string: "https://t.me/bedrockarzrp") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Text("Подписаться")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.58, green: 0.31, blue: 1.0), Color(red: 0.30, green: 0.27, blue: 0.95)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 14)
+                        )
+                }
+
+                Button {
+                    didShowCreatorWelcome = true
+                    showCreatorWelcome = false
+                } label: {
+                    Text("Та не, спасибо")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 340)
+            .background(
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(Color(red: 0.075, green: 0.065, blue: 0.13))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24)
+                            .stroke(Color.purple.opacity(0.48), lineWidth: 1)
+                    )
+            )
+            .padding(.horizontal, 24)
+        }
     }
 }
 

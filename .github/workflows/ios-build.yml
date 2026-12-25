@@ -25,9 +25,14 @@ jobs:
 
       - name: Prepare app icon
         run: |
-          brew install librsvg
-          rsvg-convert -w 1024 -h 1024 Grab/Assets.xcassets/AppIcon.appiconset/AppIcon.svg \
-            -o Grab/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          set -euo pipefail
+          ICON="Grab/Assets.xcassets/AppIcon.appiconset/logo.png"
+          test -f "$ICON"
+          brew install webp
+          dwebp "$ICON" -o "$RUNNER_TEMP/Grab-AppIcon.png"
+          sips -z 1024 1024 "$RUNNER_TEMP/Grab-AppIcon.png" --out "$ICON" >/dev/null
+          file "$ICON"
+          sips -g pixelWidth -g pixelHeight "$ICON"
 
       - name: Archive for iOS
         run: |

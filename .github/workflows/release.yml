@@ -162,6 +162,8 @@ jobs:
       - name: Publish grab. v1.2.0
         uses: softprops/action-gh-release@v2
         with:
+          files: release-assets/*
+          overwrite_files: true
           tag_name: v1.2.0
           name: grab. v1.2.0
           target_commitish: main

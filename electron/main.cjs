@@ -22,7 +22,7 @@ let presenceIsActive = false;
 
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
-const MUSIC_OBSERVER_SCRIPT = String.raw\`(() => {
+const MUSIC_OBSERVER_SCRIPT = String.raw`(() => {
   if (window.__grabDiscordMusicObserverInstalled) return;
   window.__grabDiscordMusicObserverInstalled = true;
 
@@ -138,7 +138,7 @@ const MUSIC_OBSERVER_SCRIPT = String.raw\`(() => {
   document.addEventListener("durationchange", publish, true);
   window.setInterval(publish, 1000);
   publish();
-})();\`;
+})();`;
 
 function isGrabUrl(rawUrl) {
   try {

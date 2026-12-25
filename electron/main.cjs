@@ -5,7 +5,7 @@ const HOME_URL = "https://grabdot.app/?app=1";
 const APP_ID = "fun.bloggervat.grab";
 const APP_NAME = "grab.";
 // Set this to the Application ID from the Discord Developer Portal to enable Rich Presence.
-const DISCORD_CLIENT_ID = "";
+const DISCORD_CLIENT_ID = "1585979616223297619";
 const DISCORD_RETRY_DELAY = 15_000;
 const DISCORD_STARTED_AT = Date.now();
 
